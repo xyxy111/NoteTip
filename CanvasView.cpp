@@ -51,9 +51,9 @@ void drawTextBlock(QPainter *painter, const QRectF &rect, const QString &text,
         if (!line.isValid())
             break;
         line.setLineWidth(rect.width());
+        line.setPosition(QPointF(0, y));
         if (y + line.height() > rect.height())
             break;
-        line.setPosition(QPointF(0, y));
         y += line.height() + 4;
     }
     layout.endLayout();
@@ -483,7 +483,7 @@ void CanvasView::resetZoom() { setZoom(1, viewport()->rect().center()); }
 
 void CanvasView::fitContent()
 {
-    const QRectF bounds = contentRect().adjusted(-75, -65, 75, 65);
+    const QRectF bounds = contentRect().adjusted(-85, -65, 85, 140);
     if (m_nodes.isEmpty()) { resetZoom(); centerOn(0, 0); return; }
     const qreal scale = qMin(viewport()->width() / bounds.width(), viewport()->height() / bounds.height());
     setZoom(qMin(scale, 1.15), viewport()->rect().center());

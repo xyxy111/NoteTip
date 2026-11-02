@@ -7,16 +7,21 @@ msvc:QMAKE_CXXFLAGS += /utf-8
 SOURCES += \
     main.cpp \
     MainWindow.cpp \
+    MainWindowActions.cpp \
+    NodeEditor.cpp \
+    UiTheme.cpp \
     BoardDocument.cpp \
     BoardStorage.cpp \
     CanvasView.cpp
 
 HEADERS += \
     MainWindow.h \
+    NodeEditor.h \
+    UiTheme.h \
     BoardDocument.h \
     CanvasView.h
 
-FORMS += MainWindow.ui
+DISTFILES += README.md docs/DEVELOPMENT.md
 
 unix:!android: target.path = /opt/$${TARGET}/bin
 !isEmpty(target.path): INSTALLS += target

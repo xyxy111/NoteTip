@@ -87,7 +87,7 @@ QByteArray BoardDocument::toJson() const
         object.insert(QStringLiteral("title"), node.title);
         object.insert(QStringLiteral("text"), node.text);
         object.insert(QStringLiteral("tag"), node.tag);
-        object.insert(QStringLiteral("color"), node.color.name(QColor::HexRgb));
+        object.insert(QStringLiteral("color"), node.color.name(QColor::HexArgb));
         object.insert(QStringLiteral("x"), node.position.x());
         object.insert(QStringLiteral("y"), node.position.y());
         object.insert(QStringLiteral("width"), node.size.width());

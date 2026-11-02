@@ -28,7 +28,21 @@ bool validSize(const QSizeF &s)
 }
 bool validImage(const QImage &image)
 {
-    return !image.isNull() && image.width() <= 8192 && image.height() <= 8192;
+    return !image.isNull() && image.width() <= 8192 && image.height() <= 8192
+        && qint64(image.width()) * image.height() <= 32000000;
+}
+bool validText(const BoardNode &node)
+{
+    return node.title.size() <= 200 && node.text.size() <= 20000 && node.tag.size() <= 40;
+}
+bool fitsImageBudget(const BoardState &state)
+{
+    qint64 pixels = 0;
+    for (const BoardNode &node : state.nodes) {
+        pixels += qint64(node.image.width()) * node.image.height();
+        if (pixels > 48000000) return false;
+    }
+    return true;
 }
 QImage archivalImage(const QImage &image)
 {
@@ -132,13 +146,15 @@ QString BoardDocument::addImage(const QPointF &position, const QImage &image, co
     n.tag = QStringLiteral("REFERENCE"); n.color = QColor(QStringLiteral("#edf0e7"));
     n.size = QSizeF(280, 270); n.image = archivalImage(image);
     if (n.image.isNull()) return QString();
+    if (!validText(n)) return QString();
     BoardState next = m_state; next.nodes.append(n);
+    if (!fitsImageBudget(next)) return QString();
     pushState(next, QStringLiteral("添加图片"));
     return n.id;
 }
 void BoardDocument::updateNode(const BoardNode &value)
 {
-    if (!node(value.id) || !validPosition(value.position) || !validSize(value.size)
+    if (!node(value.id) || !validPosition(value.position) || !validSize(value.size) || !validText(value)
         || !value.color.isValid() || (value.kind != QStringLiteral("note")
         && value.kind != QStringLiteral("image"))) return;
     BoardNode replacement = value;
@@ -149,6 +165,7 @@ void BoardDocument::updateNode(const BoardNode &value)
     } else replacement.image = QImage();
     BoardState next = m_state;
     for (BoardNode &n : next.nodes) if (n.id == value.id) { n = replacement; break; }
+    if (!fitsImageBudget(next)) return;
     pushState(next, QStringLiteral("编辑卡片"));
 }
 void BoardDocument::moveNodes(const QMap<QString, QPointF> &positions)
@@ -173,7 +190,7 @@ void BoardDocument::removeItems(const QStringList &nodeIds, const QStringList &c
         if (nodes.contains(next.nodes.at(i).id)) next.nodes.removeAt(i);
     for (int i = next.connections.size() - 1; i >= 0; --i)
         if (edges.contains(next.connections.at(i).id)) next.connections.removeAt(i);
-    pushState(next, QStringLiteral("删除所选内容")); // Also removes dangling/duplicate/self edges.
+    pushState(next, QStringLiteral("删除所选内容"));
 }
 QStringList BoardDocument::duplicateNodes(const QStringList &ids)
 {
@@ -197,6 +214,7 @@ QStringList BoardDocument::duplicateNodes(const QStringList &ids)
         copy.id = newId(); copy.from = copies.value(original.from); copy.to = copies.value(original.to);
         next.connections.append(copy);
     }
+    if (!fitsImageBudget(next)) return QStringList();
     pushState(next, QStringLiteral("复制卡片"));
     return result;
 }
@@ -212,6 +230,7 @@ bool BoardDocument::connectNodes(const QString &from, const QString &to)
 }
 void BoardDocument::setTitle(const QString &title)
 {
+    if (title.size() > 200) return;
     BoardState next = m_state; next.title = normalizedTitle(title);
     pushState(next, QStringLiteral("重命名白板"));
 }
