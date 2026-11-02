@@ -1,0 +1,32 @@
+# Qt Creator local settings (existing tracked files remain untouched)
+*.pro.user
+*.pro.user.*
+*.autosave
+
+# Out-of-source builds and generated Qt files
+build/
+build-*/
+.build*/
+release/
+debug/
+.qmake.stash
+Makefile
+Makefile.*
+moc_*.cpp
+ui_*.h
+qrc_*.cpp
+*.o
+*.obj
+*.exe
+*.dll
+*.a
+*.lib
+*.pdb
+*.ilk
+
+# Local verification output
+artifacts/
+
+# Editor/agent metadata
+.zcode/
+.vs/
