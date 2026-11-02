@@ -281,6 +281,14 @@ CanvasView::CanvasView(BoardDocument *document, QWidget *parent)
     centerOn(450, 240);
 }
 
+CanvasView::~CanvasView()
+{
+    m_syncing = true;
+    scene()->disconnect(this);
+    m_document->disconnect(this);
+    for (CanvasNodeItem *item : m_nodes) item->moved = nullptr;
+}
+
 BoardDocument *CanvasView::document() const { return m_document; }
 CanvasView::Tool CanvasView::tool() const { return m_tool; }
 qreal CanvasView::zoomFactor() const { return transform().m11(); }

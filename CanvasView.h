@@ -17,6 +17,7 @@ class CanvasView : public QGraphicsView
 public:
     enum Tool { SelectTool, HandTool, ConnectTool };
     explicit CanvasView(BoardDocument *document, QWidget *parent = nullptr);
+    ~CanvasView() override;
 
     BoardDocument *document() const;
     Tool tool() const;

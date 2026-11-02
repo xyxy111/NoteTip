@@ -43,6 +43,17 @@ bool textInputFocused()
     QWidget *focus = QApplication::focusWidget();
     return qobject_cast<QLineEdit *>(focus) || qobject_cast<QTextEdit *>(focus);
 }
+QString chooseSavePath(QWidget *parent, const QString &title, const QString &initial,
+                       const QString &filter, const QString &suffix)
+{
+    QFileDialog dialog(parent, title, QFileInfo(initial).absolutePath(), filter);
+    dialog.setAcceptMode(QFileDialog::AcceptSave);
+    dialog.setFileMode(QFileDialog::AnyFile);
+    dialog.setDefaultSuffix(suffix);
+    dialog.selectFile(QFileInfo(initial).fileName());
+    if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty()) return QString();
+    return dialog.selectedFiles().first();
+}
 }
 
 void MainWindow::createActions()
@@ -274,9 +285,8 @@ bool MainWindow::saveBoard(bool saveAs)
     }
     if (saveAs || path.isEmpty()) {
         const QString initial = path.isEmpty() ? defaultDirectory() + QStringLiteral("/我的灵感.mindcanvas") : path;
-        path = QFileDialog::getSaveFileName(this, QStringLiteral("保存灵感白板"), initial, boardFilter());
+        path = chooseSavePath(this, QStringLiteral("保存灵感白板"), initial, boardFilter(), QStringLiteral("mindcanvas"));
         if (path.isEmpty()) return false;
-        if (QFileInfo(path).suffix().isEmpty()) path += QStringLiteral(".mindcanvas");
     }
     QString error;
     if (!m_document->save(path, &error)) { showError(QStringLiteral("保存失败"), error); return false; }
@@ -458,9 +468,9 @@ void MainWindow::exportPng()
     QString error;
     const QImage image = m_canvas->renderBoard(&error);
     if (image.isNull()) { showError(QStringLiteral("无法导出"), error); return; }
-    QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出整个白板"), defaultDirectory() + QStringLiteral("/我的灵感.png"), QStringLiteral("PNG 图片 (*.png)"));
+    const QString path = chooseSavePath(this, QStringLiteral("导出整个白板"), defaultDirectory() + QStringLiteral("/我的灵感.png"),
+                                        QStringLiteral("PNG 图片 (*.png)"), QStringLiteral("png"));
     if (path.isEmpty()) return;
-    if (QFileInfo(path).suffix().isEmpty()) path += QStringLiteral(".png");
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || !image.save(&file, "PNG") || !file.commit()) {
         showError(QStringLiteral("导出失败"), file.errorString()); return;

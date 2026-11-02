@@ -130,7 +130,12 @@ MainWindow::MainWindow(QWidget *parent, bool restoreSession)
     else QTimer::singleShot(0, this, [this] { m_canvas->fitContent(); m_canvas->setFocus(); });
 }
 
-MainWindow::~MainWindow() { delete m_sessionLock; }
+MainWindow::~MainWindow()
+{
+    m_canvas->disconnect(this);
+    m_document->disconnect(this);
+    delete m_sessionLock;
+}
 BoardDocument *MainWindow::document() const { return m_document; }
 CanvasView *MainWindow::canvas() const { return m_canvas; }
 
