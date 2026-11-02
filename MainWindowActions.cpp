@@ -5,6 +5,7 @@
 #include "UiTheme.h"
 
 #include <QAction>
+#include <QActionGroup>
 #include <QApplication>
 #include <QClipboard>
 #include <QCloseEvent>
@@ -21,6 +22,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPainter>
 #include <QPushButton>
 #include <QSaveFile>
 #include <QSettings>
@@ -113,6 +115,31 @@ void MainWindow::createActions()
 
 void MainWindow::createMenus()
 {
+    m_themeMenu = new QMenu(QStringLiteral("界面主题"), this);
+    QActionGroup *themeGroup = new QActionGroup(this);
+    themeGroup->setExclusive(true);
+    for (const QString &id : UiTheme::themeIds()) {
+        const ThemePalette theme = UiTheme::palette(id);
+        QAction *action = m_themeMenu->addAction(theme.name);
+        action->setCheckable(true);
+        action->setData(id);
+        action->setChecked(id == UiTheme::current().id);
+        QPixmap swatch(28, 28);
+        swatch.fill(Qt::transparent);
+        QPainter painter(&swatch);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(theme.panelBorder, 1.5));
+        painter.setBrush(theme.canvas);
+        painter.drawRoundedRect(QRectF(2, 2, 24, 24), 6, 6);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(theme.accent);
+        painter.drawEllipse(QPointF(14, 14), 5, 5);
+        painter.end();
+        action->setIcon(QIcon(swatch));
+        themeGroup->addAction(action);
+        connect(action, &QAction::triggered, this, [this, id] { applyTheme(id, true); });
+    }
+
     m_fileMenu = new QMenu(this);
     m_fileMenu->addAction(m_newAction);
     m_fileMenu->addAction(m_openAction);
@@ -127,6 +154,7 @@ void MainWindow::createMenus()
     m_fileMenu->addAction(m_deleteAction);
     m_fileMenu->addSeparator();
     m_fileMenu->addAction(QStringLiteral("打开灵感示例"), this, [this] { newBoard(true); });
+    m_fileMenu->addMenu(m_themeMenu);
     m_fileMenu->addAction(QStringLiteral("操作指南与快捷键"), this, &MainWindow::showHelp);
     m_fileMenu->addSeparator();
     m_fileMenu->addAction(QStringLiteral("退出 MindCanvas"), this, &QWidget::close);
@@ -150,6 +178,9 @@ void MainWindow::initializeSession()
     }
     m_recoveryPath = directory + QStringLiteral("/recovery.mindcanvas");
     QSettings settings;
+    const QString savedTheme = settings.value(QStringLiteral("ui/theme")).toString();
+    if (!savedTheme.isEmpty() && savedTheme != UiTheme::current().id)
+        applyTheme(savedTheme, false);
     const QByteArray geometry = settings.value(QStringLiteral("window/geometry")).toByteArray();
     if (!geometry.isEmpty()) restoreGeometry(geometry);
     m_restoring = true;

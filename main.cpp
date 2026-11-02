@@ -33,9 +33,12 @@ int main(int argc, char *argv[])
     parser.addPositionalArgument(QStringLiteral("board"), QStringLiteral("要打开的 .mindcanvas 白板文件"));
     QCommandLineOption smokeOption(QStringLiteral("smoke-test"), QStringLiteral("在独立模式中生成启动截图和示例文件后退出"), QStringLiteral("directory"));
     QCommandLineOption noSessionOption(QStringLiteral("no-session"), QStringLiteral("不读取或写入个人设置和恢复副本"));
+    QCommandLineOption themeOption(QStringLiteral("theme"), QStringLiteral("指定界面主题：midnight、daylight、forest 或 sunset"), QStringLiteral("id"));
     parser.addOption(smokeOption);
     parser.addOption(noSessionOption);
+    parser.addOption(themeOption);
     parser.process(application);
+    if (parser.isSet(themeOption)) UiTheme::apply(application, parser.value(themeOption));
     const bool smoke = parser.isSet(smokeOption);
     MainWindow window(nullptr, !smoke && !parser.isSet(noSessionOption));
     window.show();

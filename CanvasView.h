@@ -36,6 +36,7 @@ public:
     void deleteSelection();
     void duplicateSelection();
     QImage renderBoard(QString *error = nullptr);
+    void applyTheme();
 
 public slots:
     void zoomIn();

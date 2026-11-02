@@ -16,6 +16,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSettings>
 #include <QSignalBlocker>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -30,7 +31,8 @@ QLabel *label(const QString &text, const char *objectName = nullptr)
 QFrame *separator(bool vertical = false)
 {
     QFrame *line = new QFrame;
-    line->setStyleSheet(QStringLiteral("background: #343c4c; border: none;"));
+    line->setObjectName(QStringLiteral("separator"));
+    line->setStyleSheet(QStringLiteral("background: %1; border: none;").arg(UiTheme::current().panelBorder.name()));
     if (vertical) line->setFixedSize(1, 23);
     else line->setFixedHeight(1);
     return line;
@@ -39,6 +41,7 @@ QToolButton *toolButton(const QString &iconName, const QString &tip, const QStri
 {
     QToolButton *button = new QToolButton;
     button->setIcon(UiTheme::icon(iconName));
+    button->setProperty("themedIcon", iconName);
     button->setIconSize(QSize(21, 21));
     button->setFixedSize(38, 36);
     button->setToolTip(tip);
@@ -178,11 +181,17 @@ void MainWindow::buildInterface()
     m_saveStatus = label(QStringLiteral("本地优先"), "saveStatus");
     m_saveStatus->setMinimumWidth(114);
     headerLayout->addWidget(m_saveStatus);
-    QPushButton *saveButton = new QPushButton(UiTheme::icon(QStringLiteral("save"), QColor("#29344f")), QStringLiteral("保存白板"));
+    QPushButton *saveButton = new QPushButton(UiTheme::icon(QStringLiteral("save"), UiTheme::current().accentText), QStringLiteral("保存白板"));
     saveButton->setObjectName(QStringLiteral("primary"));
+    saveButton->setProperty("themedIcon", QStringLiteral("save"));
+    saveButton->setProperty("themedIconRole", QStringLiteral("accentText"));
     saveButton->setToolTip(QStringLiteral("保存白板  Ctrl+S"));
     connect(saveButton, &QPushButton::clicked, this, [this] { saveBoard(); });
     headerLayout->addWidget(saveButton);
+    QToolButton *themeButton = toolButton(QStringLiteral("palette"), QStringLiteral("切换界面主题"), QStringLiteral("themeButton"));
+    themeButton->setMenu(m_themeMenu);
+    themeButton->setPopupMode(QToolButton::InstantPopup);
+    headerLayout->addWidget(themeButton);
     QToolButton *more = toolButton(QStringLiteral("more"), QStringLiteral("文件与更多操作"), QStringLiteral("fileMenuButton"));
     more->setMenu(m_fileMenu);
     more->setPopupMode(QToolButton::InstantPopup);
@@ -222,7 +231,8 @@ void MainWindow::buildInterface()
     tile->setSpacing(7);
     QHBoxLayout *tileTop = new QHBoxLayout;
     QLabel *gridIcon = new QLabel;
-    gridIcon->setPixmap(UiTheme::icon(QStringLiteral("grid"), QColor("#b5c7ff")).pixmap(19, 19));
+    gridIcon->setPixmap(UiTheme::icon(QStringLiteral("grid"), UiTheme::current().accent).pixmap(19, 19));
+    gridIcon->setObjectName(QStringLiteral("gridIcon"));
     tileTop->addWidget(gridIcon);
     tileTop->addWidget(label(QStringLiteral("当前白板"), "subheading"));
     tileTop->addStretch();
@@ -232,6 +242,7 @@ void MainWindow::buildInterface()
     tile->addWidget(m_boardName);
     side->addWidget(boardTile);
     QPushButton *openButton = new QPushButton(UiTheme::icon(QStringLiteral("folder")), QStringLiteral("打开本地白板"));
+    openButton->setProperty("themedIcon", QStringLiteral("folder"));
     openButton->setObjectName(QStringLiteral("openBoardButton"));
     openButton->setStyleSheet(QStringLiteral("text-align: left; padding-left: 10px;"));
     connect(openButton, &QPushButton::clicked, this, [this] { openBoard(); });
@@ -264,7 +275,8 @@ void MainWindow::buildInterface()
         button->setChecked(index == 0);
         button->setToolTip(QStringLiteral("为选中便签更换颜色；也用于新便签"));
         button->setAccessibleName(QStringLiteral("便签颜色 %1").arg(++index));
-        button->setStyleSheet(QStringLiteral("QPushButton {background:%1; border:3px solid #1b1f28; border-radius:14px; padding:0;} QPushButton:checked {border-color:#c8d7fc;} QPushButton:hover {border-color:#758ba9;}").arg(color.name()));
+        button->setProperty("swatchColor", color);
+        button->setStyleSheet(QStringLiteral("QPushButton {background:%1; border:3px solid %2; border-radius:14px; padding:0;} QPushButton:checked {border-color:%3;} QPushButton:hover {border-color:%4;}").arg(color.name(), UiTheme::current().panel.name(), UiTheme::current().accent.name(), UiTheme::current().hoverBorder.name()));
         colors->addButton(button);
         palette->addWidget(button);
         connect(button, &QPushButton::clicked, this, [this, color] {
@@ -295,6 +307,7 @@ void MainWindow::buildInterface()
     side->addWidget(m_sidebarStats);
     QToolButton *help = new QToolButton;
     help->setIcon(UiTheme::icon(QStringLiteral("help")));
+    help->setProperty("themedIcon", QStringLiteral("help"));
     help->setText(QStringLiteral("操作指南与快捷键"));
     help->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     help->setObjectName(QStringLiteral("helpButton"));
@@ -359,7 +372,7 @@ void MainWindow::buildInterface()
     m_search->setClearButtonEnabled(true);
     m_search->setFixedWidth(195);
     m_search->setFixedHeight(34);
-    m_search->addAction(UiTheme::icon(QStringLiteral("search")), QLineEdit::LeadingPosition);
+    m_search->addAction(UiTheme::icon(QStringLiteral("search")), QLineEdit::LeadingPosition)->setObjectName(QStringLiteral("searchIconAction"));
     tools->addWidget(m_search);
     workspace->addWidget(toolbar);
 
@@ -465,4 +478,46 @@ void MainWindow::showHint(const QString &message)
 {
     m_hint->setText(message);
     m_hintTimer.start();
+}
+
+QString MainWindow::themeId() const { return UiTheme::current().id; }
+
+void MainWindow::setThemeId(const QString &id) { applyTheme(id, m_sessionEnabled); }
+
+void MainWindow::applyTheme(const QString &themeId, bool persist)
+{
+    UiTheme::apply(*qobject_cast<QApplication *>(QCoreApplication::instance()), themeId);
+    if (persist && m_sessionEnabled) QSettings().setValue(QStringLiteral("ui/theme"), UiTheme::current().id);
+    for (QAction *action : m_themeMenu->actions()) action->setChecked(action->data().toString() == UiTheme::current().id);
+    refreshThemedWidgets();
+    m_canvas->applyTheme();
+    showHint(QStringLiteral("已切换到「%1」主题").arg(UiTheme::current().name));
+}
+
+void MainWindow::refreshThemedWidgets()
+{
+    const ThemePalette &theme = UiTheme::current();
+    for (QAbstractButton *button : findChildren<QAbstractButton *>()) {
+        const QString iconName = button->property("themedIcon").toString();
+        if (!iconName.isEmpty()) {
+            const QString role = button->property("themedIconRole").toString();
+            button->setIcon(UiTheme::icon(iconName, role == QStringLiteral("accentText") ? theme.accentText : QColor()));
+        }
+        const QVariant swatch = button->property("swatchColor");
+        if (swatch.isValid()) {
+            const QColor color = swatch.value<QColor>();
+            const bool inDialog = button->window() != this;
+            button->setStyleSheet(QStringLiteral("QPushButton {background:%1; border:3px solid %2; border-radius:14px; padding:0;} QPushButton:checked {border-color:%3;} QPushButton:hover {border-color:%4;}")
+                                  .arg(color.name(), inDialog ? theme.window.name() : theme.panel.name(), theme.accent.name(), theme.hoverBorder.name()));
+        }
+    }
+    for (QAction *action : QList<QAction *>{m_undoAction, m_redoAction})
+        action->setIcon(UiTheme::icon(action == m_undoAction ? QStringLiteral("undo") : QStringLiteral("redo")));
+    for (QFrame *line : findChildren<QFrame *>(QStringLiteral("separator")))
+        line->setStyleSheet(QStringLiteral("background: %1; border: none;").arg(theme.panelBorder.name()));
+    if (QLabel *gridIcon = findChild<QLabel *>(QStringLiteral("gridIcon")))
+        gridIcon->setPixmap(UiTheme::icon(QStringLiteral("grid"), theme.accent).pixmap(19, 19));
+    if (QAction *searchIcon = m_search->findChild<QAction *>(QStringLiteral("searchIconAction")))
+        searchIcon->setIcon(UiTheme::icon(QStringLiteral("search")));
+    updateDocumentUi();
 }

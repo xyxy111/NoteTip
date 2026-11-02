@@ -1,4 +1,5 @@
 #include "CanvasView.h"
+#include "UiTheme.h"
 
 #include <QApplication>
 #include <QContextMenuEvent>
@@ -123,13 +124,13 @@ public:
     {
         const QRectF card(QPointF(), m_node.size);
         const bool image = m_node.kind == QStringLiteral("image");
-        const QColor ink("#292b36");
-        const QColor muted("#55545a");
+        const QColor ink = UiTheme::current().cardInk;
+        const QColor muted = UiTheme::current().cardMuted;
         painter->setRenderHint(QPainter::Antialiasing);
         painter->setPen(Qt::NoPen);
         painter->setBrush(QColor(0, 0, 0, 22));
         painter->drawRoundedRect(card.translated(0, 7), 13, 13);
-        painter->setBrush(image ? QColor("#e6e9ef") : m_node.color);
+        painter->setBrush(image ? UiTheme::current().imageCard : m_node.color);
         painter->drawRoundedRect(card, 12, 12);
 
         if (image) {
@@ -172,16 +173,16 @@ public:
             painter->drawEllipse(QPointF(card.right() - 21 - i * 5, card.bottom() - 20), 1, 1);
 
         if (isSelected() || m_hovered || searchMatch || connectionSource) {
-            QColor border = isSelected() ? QColor("#aebcff") : QColor("#77849e");
-            if (searchMatch) border = QColor("#f2cc81");
-            if (connectionSource) border = QColor("#8ce1c4");
+            QColor border = isSelected() ? UiTheme::current().selectionBorder : UiTheme::current().hoverBorder;
+            if (searchMatch) border = UiTheme::current().searchBorder;
+            if (connectionSource) border = UiTheme::current().linkBorder;
             painter->setBrush(Qt::NoBrush);
             painter->setPen(QPen(border, isSelected() || connectionSource ? 2.5 : 1.4));
             painter->drawRoundedRect(card.adjusted(-3, -3, 3, 3), 14, 14);
         }
         if (isSelected() || connectionSource) {
-            painter->setBrush(QColor("#e5eaff"));
-            painter->setPen(QPen(QColor("#687caf"), 1.5));
+            painter->setBrush(UiTheme::current().handleFill);
+            painter->setPen(QPen(UiTheme::current().handleBorder, 1.5));
             painter->drawEllipse(QPointF(card.left() - 3, card.center().y()), 4, 4);
             painter->drawEllipse(QPointF(card.right() + 3, card.center().y()), 4, 4);
         }
@@ -223,7 +224,7 @@ public:
         setFlag(ItemIsSelectable);
         setZValue(-1);
         setToolTip(QStringLiteral("连接 · 选中后按 Delete 移除"));
-        setPen(QPen(QColor("#697994"), 2));
+        setPen(QPen(UiTheme::current().connection, 2));
     }
     int type() const override { return Type; }
     QPainterPath shape() const override
@@ -235,7 +236,7 @@ public:
     QRectF boundingRect() const override { return path().boundingRect().adjusted(-12, -12, 12, 12); }
     void paint(QPainter *painter, const QStyleOptionGraphicsItem *, QWidget *) override
     {
-        const QColor color = isSelected() ? QColor("#b3c3ff") : QColor("#75849e");
+        const QColor color = isSelected() ? UiTheme::current().connectionSelected : UiTheme::current().connection;
         painter->setRenderHint(QPainter::Antialiasing);
         painter->setPen(QPen(color, isSelected() ? 3 : 1.7, Qt::SolidLine, Qt::RoundCap));
         painter->setBrush(Qt::NoBrush);
@@ -269,7 +270,7 @@ CanvasView::CanvasView(BoardDocument *document, QWidget *parent)
     setResizeAnchor(AnchorViewCenter);
     setAcceptDrops(true);
     setMouseTracking(true);
-    setBackgroundBrush(QColor("#15181f"));
+    setBackgroundBrush(UiTheme::current().canvas);
     connect(document, &BoardDocument::changed, this, &CanvasView::syncDocument);
     connect(document, &BoardDocument::boardReplaced, this, [this] {
         cancelConnection();
@@ -347,6 +348,15 @@ void CanvasView::focusNode(const QString &id)
     if (!m_nodes.contains(id)) return;
     selectNodes(QStringList() << id);
     centerOn(m_nodes.value(id)->cardRect().center());
+    emit viewportChanged();
+}
+
+void CanvasView::applyTheme()
+{
+    setBackgroundBrush(UiTheme::current().canvas);
+    for (CanvasConnectionItem *item : m_connections) item->setPen(QPen(UiTheme::current().connection, 2));
+    scene()->update();
+    viewport()->update();
     emit viewportChanged();
 }
 
@@ -441,11 +451,11 @@ void CanvasView::duplicateSelection()
 
 void CanvasView::drawBackground(QPainter *painter, const QRectF &rect)
 {
-    painter->fillRect(rect, QColor("#15181f"));
+    painter->fillRect(rect, UiTheme::current().canvas);
     qreal spacing = 24;
     if (zoomFactor() < 0.45) spacing = 72;
     else if (zoomFactor() < 0.75) spacing = 48;
-    QPen pen(QColor("#303542"));
+    QPen pen(UiTheme::current().canvasDot);
     pen.setWidthF(1.5);
     pen.setCosmetic(true);
     painter->setPen(pen);
@@ -464,10 +474,10 @@ void CanvasView::drawForeground(QPainter *painter, const QRectF &)
     painter->resetTransform();
     const QRect area = viewport()->rect();
     painter->setFont(canvasFont(23, QFont::DemiBold));
-    painter->setPen(QColor("#dfe4ef"));
+    painter->setPen(UiTheme::current().emptyTitle);
     painter->drawText(area.adjusted(20, -46, -20, -46), Qt::AlignCenter, QStringLiteral("每个好想法，都从这里开始"));
     painter->setFont(canvasFont(13));
-    painter->setPen(QColor("#8792a8"));
+    painter->setPen(UiTheme::current().emptySubtitle);
     painter->drawText(area.adjusted(20, 25, -20, 25), Qt::AlignCenter, QStringLiteral("双击添加第一张便签，或把图片拖进来"));
     painter->restore();
 }
@@ -545,7 +555,7 @@ void CanvasView::mousePressEvent(QMouseEvent *event)
             m_connectionSource = item->id();
             item->connectionSource = true;
             item->update();
-            m_connectionPreview = scene()->addPath(QPainterPath(), QPen(QColor("#8ce1c4"), 2, Qt::DashLine));
+            m_connectionPreview = scene()->addPath(QPainterPath(), QPen(UiTheme::current().linkBorder, 2, Qt::DashLine));
             m_connectionPreview->setZValue(-0.5);
         } else {
             const bool connected = m_document->connectNodes(m_connectionSource, item->id());
@@ -740,7 +750,7 @@ void CanvasView::contextMenuEvent(QContextMenuEvent *event)
             m_connectionSource = item->id();
             item->connectionSource = true;
             item->update();
-            m_connectionPreview = scene()->addPath(QPainterPath(), QPen(QColor("#8ce1c4"), 2, Qt::DashLine));
+            m_connectionPreview = scene()->addPath(QPainterPath(), QPen(UiTheme::current().linkBorder, 2, Qt::DashLine));
             m_connectionPreview->setZValue(-0.5);
         });
         menu.addSeparator();
@@ -766,7 +776,7 @@ QImage CanvasView::renderBoard(QString *error)
     const QSize size(qMax(1, qCeil(bounds.width() * scale)), qMax(1, qCeil(bounds.height() * scale)));
     QImage image(size, QImage::Format_ARGB32_Premultiplied);
     if (image.isNull()) { if (error) *error = QStringLiteral("无法为导出图像分配内存。"); return image; }
-    image.fill(QColor("#15181f"));
+    image.fill(UiTheme::current().canvas);
     const QStringList selection = selectedNodeIds();
     const QStringList selectedConnections = selectedConnectionIds();
     const QString query = m_searchQuery;
@@ -797,8 +807,8 @@ void CanvasMiniMap::paintEvent(QPaintEvent *)
 {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.setBrush(QColor("#15181f"));
-    painter.setPen(QColor("#303641"));
+    painter.setBrush(UiTheme::current().canvas);
+    painter.setPen(UiTheme::current().miniMapFrame);
     painter.drawRoundedRect(rect().adjusted(0, 0, -1, -1), 8, 8);
     m_world = m_view->contentRect().united(m_view->visibleSceneRect()).adjusted(-45, -45, 45, 45);
     if (m_world.isEmpty()) return;
@@ -812,11 +822,11 @@ void CanvasMiniMap::paintEvent(QPaintEvent *)
     };
     painter.setPen(Qt::NoPen);
     for (const BoardNode &node : m_view->document()->state().nodes) {
-        painter.setBrush(node.kind == QStringLiteral("image") ? QColor("#a9bac8") : node.color);
+        painter.setBrush(node.kind == QStringLiteral("image") ? UiTheme::current().imageCard.darker(115) : node.color);
         painter.drawRoundedRect(mapped(QRectF(node.position, node.size)), 2, 2);
     }
     painter.setBrush(QColor(153, 173, 247, 16));
-    painter.setPen(QPen(QColor("#9baff0"), 1));
+    painter.setPen(QPen(UiTheme::current().miniMapViewport, 1));
     painter.drawRoundedRect(mapped(m_view->visibleSceneRect()), 3, 3);
     painter.restore();
 }

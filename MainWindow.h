@@ -25,6 +25,8 @@ public:
     BoardDocument *document() const;
     CanvasView *canvas() const;
     bool loadInitialFile(const QString &path);
+    QString themeId() const;
+    void setThemeId(const QString &id);
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -55,6 +57,8 @@ private:
     void updateRecentMenu();
     void showHint(const QString &message);
     void showError(const QString &title, const QString &error);
+    void applyTheme(const QString &themeId, bool persist);
+    void refreshThemedWidgets();
 
     BoardDocument *m_document;
     CanvasView *m_canvas = nullptr;
@@ -84,6 +88,7 @@ private:
     QAction *m_deleteAction = nullptr;
     QMenu *m_fileMenu = nullptr;
     QMenu *m_recentMenu = nullptr;
+    QMenu *m_themeMenu = nullptr;
     QTimer m_autoSaveTimer;
     QTimer m_maxAutoSaveTimer;
     QTimer m_hintTimer;

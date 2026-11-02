@@ -15,7 +15,9 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QAction>
 #include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPushButton>
@@ -549,6 +551,42 @@ private slots:
         QCOMPARE(editor.editedNode().title, QStringLiteral("新的标题"));
         QCOMPARE(editor.editedNode().text, QStringLiteral("第一行\n第二行"));
     }
+
+    void themeSwitchingRebuildsUiAndIcons()
+    {
+        MainWindow window(nullptr, false);
+        window.show();
+        QApplication::processEvents();
+        QCOMPARE(UiTheme::themeIds().size(), 4);
+        QCOMPARE(UiTheme::current().id, QStringLiteral("midnight"));
+        QCOMPARE(UiTheme::palette(QStringLiteral("bogus")).id, QStringLiteral("midnight"));
+        const QString midnight = UiTheme::current().canvas.name();
+        for (const QString &id : UiTheme::themeIds()) {
+            window.setThemeId(id);
+            QApplication::processEvents();
+            QCOMPARE(window.themeId(), id);
+            QCOMPARE(UiTheme::current().canvas.name(), UiTheme::palette(id).canvas.name());
+        }
+        window.setThemeId(QStringLiteral("daylight"));
+        QVERIFY(!UiTheme::current().dark);
+        QVERIFY(UiTheme::current().canvas.name() != midnight);
+        QCOMPARE(window.canvas()->backgroundBrush().color(), UiTheme::current().canvas);
+        const QImage light = window.canvas()->renderBoard();
+        QVERIFY(!light.isNull());
+        QCOMPARE(light.pixelColor(0, 0), UiTheme::current().canvas);
+        QToolButton *themeButton = window.findChild<QToolButton *>(QStringLiteral("themeButton"));
+        QVERIFY(themeButton);
+        QCOMPARE(themeButton->menu()->actions().size(), 4);
+        for (QAction *action : themeButton->menu()->actions())
+            QCOMPARE(action->isChecked(), action->data().toString() == QStringLiteral("daylight"));
+        QLineEdit *title = window.findChild<QLineEdit *>(QStringLiteral("boardTitle"));
+        QVERIFY(title);
+        QCOMPARE(title->palette().color(QPalette::Text), UiTheme::current().text);
+        QVERIFY(!qobject_cast<QApplication *>(QCoreApplication::instance())->styleSheet().isEmpty());
+        window.setThemeId(QStringLiteral("midnight"));
+        QCOMPARE(UiTheme::current().canvas.name(), midnight);
+    }
+
 
     void fullWindowSearchAndToolbarWork()
     {
