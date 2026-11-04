@@ -14,6 +14,8 @@ SOURCES += \
     ../MainWindow.cpp \
     ../MainWindowActions.cpp \
     ../NodeEditor.cpp \
+    ../NoteStudio.cpp \
+    ../NoteCanvas.cpp \
     ../UiTheme.cpp
 
 HEADERS += \
@@ -21,4 +23,6 @@ HEADERS += \
     ../CanvasView.h \
     ../MainWindow.h \
     ../NodeEditor.h \
+    ../NoteStudio.h \
+    ../NoteCanvas.h \
     ../UiTheme.h

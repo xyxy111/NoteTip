@@ -158,6 +158,27 @@ void BoardDocument::updateNode(const BoardNode &value)
         || !value.color.isValid() || (value.kind != QStringLiteral("note")
         && value.kind != QStringLiteral("image"))) return;
     BoardNode replacement = value;
+    if (replacement.elements.size() > elementLimit()) return;
+    {
+        QSet<QString> elementIds;
+        for (const NoteElement &element : replacement.elements) {
+            const bool shape = element.kind == QStringLiteral("rect") || element.kind == QStringLiteral("ellipse");
+            if (element.kind != QStringLiteral("text") && element.kind != QStringLiteral("line") && !shape
+                    && element.kind != QStringLiteral("image"))
+                return;
+            if (!validElement(element, replacement.size)) return;
+            if (elementIds.contains(element.id)) return;
+            elementIds.insert(element.id);
+        }
+    }
+    for (NoteElement &element : replacement.elements) {
+        if (element.kind == QStringLiteral("image")) {
+            if (!validImage(element.image)) return;
+            element.image = archivalImage(element.image);
+            if (element.image.isNull()) return;
+        } else element.image = QImage();
+        if (element.kind != QStringLiteral("text")) element.text = QString();
+    }
     if (replacement.kind == QStringLiteral("image")) {
         if (!validImage(replacement.image)) return;
         replacement.image = archivalImage(replacement.image);
@@ -168,6 +189,23 @@ void BoardDocument::updateNode(const BoardNode &value)
     if (!fitsImageBudget(next)) return;
     pushState(next, QStringLiteral("编辑卡片"));
 }
+
+bool BoardDocument::validElement(const NoteElement &element, const QSizeF &noteSize)
+{
+    if (element.id.trimmed().isEmpty() || element.text.size() > 2000 || !element.color.isValid()
+            || element.penWidth < 1 || element.penWidth > 12 || element.fontSize < 9 || element.fontSize > 72)
+        return false;
+    const QRectF &r = element.geometry;
+    if (!qIsFinite(r.x()) || !qIsFinite(r.y()) || !qIsFinite(r.width()) || !qIsFinite(r.height()))
+        return false;
+    if (element.kind == QStringLiteral("line"))
+        return qAbs(r.x()) <= 2400 && qAbs(r.y()) <= 2400 && qAbs(r.width()) <= 2400 && qAbs(r.height()) <= 2400;
+    return r.x() >= -2400 && r.x() <= 2400 && r.y() >= -2400 && r.y() <= 2400
+            && r.width() >= 4 && r.width() <= qMax(2400.0, noteSize.width() * 2)
+            && r.height() >= 4 && r.height() <= qMax(2400.0, noteSize.height() * 2);
+}
+
+int BoardDocument::elementLimit() { return 120; }
 void BoardDocument::moveNodes(const QMap<QString, QPointF> &positions)
 {
     BoardState next = m_state;
@@ -286,6 +324,45 @@ BoardState BoardDocument::exampleState()
         water.lineTo(547, 440); water.cubicTo(591, 392, 433, 373, 451, 344); water.closeSubpath();
         painter.fillPath(water, QColor("#b9d2c6")); painter.end();
     }
+
+    // 便签内直接嵌套多种图元：多张图片 + 形状 + 文字，展示嵌套画布能力。
+    {
+        BoardNode &creative = board.nodes[1];
+        NoteElement remark;
+        remark.id = newId(); remark.kind = QStringLiteral("text");
+        remark.text = QStringLiteral("草图区 ↓");
+        remark.geometry = QRectF(18, 158, 96, 24);
+        remark.color = QColor(QStringLiteral("#3f4a5f")); remark.fontSize = 13;
+        creative.elements.append(remark);
+        NoteElement hint;
+        hint.id = newId(); hint.kind = QStringLiteral("ellipse");
+        hint.geometry = QRectF(34, 96, 74, 34);
+        hint.color = QColor(QStringLiteral("#a8654f")); hint.penWidth = 2;
+        creative.elements.append(hint);
+        NoteElement box;
+        box.id = newId(); box.kind = QStringLiteral("rect");
+        box.geometry = QRectF(22, 186, 216, 118);
+        box.color = QColor(QStringLiteral("#5c7d6a")); box.penWidth = 2;
+        creative.elements.append(box);
+        if (!landscape.isNull()) {
+            NoteElement smallA;
+            smallA.id = newId(); smallA.kind = QStringLiteral("image");
+            smallA.geometry = QRectF(34, 198, 92, 64);
+            smallA.image = landscape.scaled(92, 64, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+            creative.elements.append(smallA);
+            NoteElement smallB;
+            smallB.id = newId(); smallB.kind = QStringLiteral("image");
+            smallB.geometry = QRectF(132, 198, 92, 64);
+            smallB.image = landscape.mirrored(true, false).scaled(92, 64, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+            creative.elements.append(smallB);
+            NoteElement underline;
+            underline.id = newId(); underline.kind = QStringLiteral("line");
+            underline.geometry = QRectF(112, 264, 110, 26);
+            underline.color = QColor(QStringLiteral("#8d6b3f")); underline.penWidth = 3;
+            creative.elements.append(underline);
+        }
+    }
+
     BoardNode reference;
     reference.id = newId(); reference.kind = QStringLiteral("image"); reference.image = landscape;
     reference.position = QPointF(358, 143); reference.size = QSizeF(280, 270);

@@ -120,6 +120,39 @@ public:
     bool searchMatch = false;
     bool connectionSource = false;
 
+    void paintElement(QPainter *painter, const NoteElement &element) const
+    {
+        const QRectF r = element.geometry;
+        if (element.kind == QStringLiteral("text")) {
+            QFont font = QApplication::font();
+            font.setPixelSize(element.fontSize);
+            font.setWeight(QFont::DemiBold);
+            painter->setFont(font);
+            painter->setPen(element.color);
+            painter->drawText(r, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, element.text);
+        } else if (element.kind == QStringLiteral("rect")) {
+            painter->setBrush(Qt::NoBrush);
+            painter->setPen(QPen(element.color, element.penWidth));
+            painter->drawRoundedRect(r, 4, 4);
+        } else if (element.kind == QStringLiteral("ellipse")) {
+            painter->setBrush(Qt::NoBrush);
+            painter->setPen(QPen(element.color, element.penWidth));
+            painter->drawEllipse(r);
+        } else if (element.kind == QStringLiteral("line")) {
+            painter->setBrush(Qt::NoBrush);
+            painter->setPen(QPen(element.color, element.penWidth, Qt::SolidLine, Qt::RoundCap));
+            painter->drawLine(QPointF(r.x(), r.y()), QPointF(r.x() + r.width(), r.y() + r.height()));
+        } else if (element.kind == QStringLiteral("image")) {
+            if (!element.image.isNull()) {
+                painter->setRenderHint(QPainter::SmoothPixmapTransform);
+                painter->drawImage(r, element.image);
+            }
+            painter->setBrush(Qt::NoBrush);
+            painter->setPen(QPen(UiTheme::current().cardMuted, 1));
+            painter->drawRect(r);
+        }
+    }
+
     void paint(QPainter *painter, const QStyleOptionGraphicsItem *, QWidget *) override
     {
         const QRectF card(QPointF(), m_node.size);
@@ -162,11 +195,23 @@ public:
                           canvasFont(18, QFont::DemiBold), ink);
             drawTextBlock(painter, QRectF(20, 114, card.width() - 40, card.height() - 154), m_node.text,
                           canvasFont(13), muted);
+            if (!m_node.elements.isEmpty()) {
+                QPainterPath cardClip;
+                cardClip.addRoundedRect(card.adjusted(4, 4, -4, -30), 9, 9);
+                painter->save();
+                painter->setClipPath(cardClip);
+                painter->setOpacity(0.85);
+                for (const NoteElement &element : m_node.elements)
+                    paintElement(painter, element);
+                painter->restore();
+            }
         }
         painter->setFont(canvasFont(10));
         painter->setPen(QColor(64, 64, 72, 155));
         painter->drawText(QRectF(20, card.height() - 28, card.width() - 40, 15),
-                          Qt::AlignLeft | Qt::AlignVCenter, image ? QStringLiteral("IMAGE  /  视觉参考") : QStringLiteral("NOTE  /  灵感便签"));
+                          Qt::AlignLeft | Qt::AlignVCenter, image ? QStringLiteral("IMAGE  /  视觉参考")
+                          : m_node.elements.isEmpty() ? QStringLiteral("NOTE  /  灵感便签")
+                          : QStringLiteral("NOTE  /  便签 + %1 个图元").arg(m_node.elements.size()));
         painter->setBrush(QColor(55, 55, 65, 115));
         painter->setPen(Qt::NoPen);
         for (int i = 0; i < 3; ++i)

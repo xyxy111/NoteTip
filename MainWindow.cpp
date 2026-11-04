@@ -1,4 +1,4 @@
-#include "MainWindow.h"
+﻿#include "MainWindow.h"
 #include "BoardDocument.h"
 #include "CanvasView.h"
 #include "UiTheme.h"

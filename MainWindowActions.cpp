@@ -2,6 +2,7 @@
 #include "BoardDocument.h"
 #include "CanvasView.h"
 #include "NodeEditor.h"
+#include "NoteStudio.h"
 #include "UiTheme.h"
 
 #include <QAction>
@@ -415,8 +416,18 @@ void MainWindow::editNode(const QString &id)
 {
     const BoardNode *node = m_document->node(id);
     if (!node) return;
-    NodeEditor editor(*node, this);
-    if (editor.exec() == QDialog::Accepted) m_document->updateNode(editor.editedNode());
+    // 便签使用嵌套画布编辑器；独立图片卡继续使用简单元数据编辑。
+    if (node->kind == QStringLiteral("note")) {
+        NoteStudio studio(*node, this);
+        if (studio.exec() == QDialog::Accepted) {
+            BoardNode updated = studio.editedNode();
+            updated.text = node->text;
+            m_document->updateNode(updated);
+        }
+    } else {
+        NodeEditor editor(*node, this);
+        if (editor.exec() == QDialog::Accepted) m_document->updateNode(editor.editedNode());
+    }
     m_canvas->setFocus();
 }
 

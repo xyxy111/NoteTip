@@ -13,6 +13,18 @@
 #include <QUndoStack>
 #include <QVector>
 
+struct NoteElement
+{
+    QString id;
+    QString kind = QStringLiteral("text");  // text | rect | ellipse | line | image
+    QString text;
+    QRectF geometry = QRectF(20, 20, 120, 40);
+    QColor color = QColor("#4a5568");
+    qreal penWidth = 2.0;
+    int fontSize = 16;
+    QImage image;
+};
+
 struct BoardNode
 {
     QString id;
@@ -24,6 +36,7 @@ struct BoardNode
     QPointF position;
     QSizeF size = QSizeF(260, 220);
     QImage image;
+    QVector<NoteElement> elements;
 };
 
 struct BoardConnection
@@ -55,6 +68,8 @@ public:
     QString addNote(const QPointF &position, const QColor &color = QColor("#f5df9b"));
     QString addImage(const QPointF &position, const QImage &image, const QString &title);
     void updateNode(const BoardNode &node);
+    static bool validElement(const NoteElement &element, const QSizeF &noteSize);
+    static int elementLimit();
     void moveNodes(const QMap<QString, QPointF> &positions);
     void removeItems(const QStringList &nodeIds, const QStringList &connectionIds);
     QStringList duplicateNodes(const QStringList &ids);

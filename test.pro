@@ -9,6 +9,8 @@ SOURCES += \
     MainWindow.cpp \
     MainWindowActions.cpp \
     NodeEditor.cpp \
+    NoteStudio.cpp \
+    NoteCanvas.cpp \
     UiTheme.cpp \
     BoardDocument.cpp \
     BoardStorage.cpp \
@@ -17,6 +19,8 @@ SOURCES += \
 HEADERS += \
     MainWindow.h \
     NodeEditor.h \
+    NoteStudio.h \
+    NoteCanvas.h \
     UiTheme.h \
     BoardDocument.h \
     CanvasView.h

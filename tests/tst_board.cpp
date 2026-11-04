@@ -3,6 +3,8 @@
 #include "MainWindow.h"
 #include "NodeEditor.h"
 #include "UiTheme.h"
+#include "NoteStudio.h"
+#include "NoteCanvas.h"
 
 #include <QtTest>
 #include <QApplication>
@@ -550,6 +552,170 @@ private slots:
         QCOMPARE(accepted.count(), 1);
         QCOMPARE(editor.editedNode().title, QStringLiteral("新的标题"));
         QCOMPARE(editor.editedNode().text, QStringLiteral("第一行\n第二行"));
+    }
+
+    void studioAddsDragsAndLayersElements()
+    {
+        BoardNode node; node.id = QStringLiteral("n1"); node.kind = QStringLiteral("note");
+        NoteStudio studio(node);
+        studio.show();
+        QApplication::processEvents();
+        NoteCanvas *canvas = studio.findChild<NoteCanvas *>();
+        QVERIFY(canvas);
+        canvas->setNode(node);
+        canvas->setTool(NoteCanvas::DrawRect);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(120, 90));
+        QTest::mouseMove(canvas, QPoint(220, 160));
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(220, 160));
+        QCOMPARE(canvas->elementCount(), 1);
+        QCOMPARE(canvas->node().elements.first().kind, QStringLiteral("rect"));
+
+        canvas->setTool(NoteCanvas::DrawText);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(60, 40));
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(60, 40));
+        QCOMPARE(canvas->elementCount(), 2);
+        QCOMPARE(canvas->node().elements.last().kind, QStringLiteral("text"));
+
+        canvas->setTool(NoteCanvas::DrawEllipse);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(200, 200));
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(260, 260));
+        QCOMPARE(canvas->elementCount(), 3);
+
+        const QString firstId = canvas->node().elements.first().id;
+        const QString lastId = canvas->node().elements.last().id;
+        canvas->selectElement(lastId);
+        canvas->bringToFront();
+        QCOMPARE(canvas->node().elements.last().id, lastId);
+        canvas->selectElement(firstId);
+        canvas->sendToBack();
+        QCOMPARE(canvas->node().elements.first().id, firstId);
+
+        // 拖动第一个元素
+        canvas->setTool(NoteCanvas::Select);
+        const NoteElement before = canvas->node().elements.first();
+        canvas->selectElement(before.id);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(140, 110));
+        QTest::mouseMove(canvas, QPoint(190, 140));
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(190, 140));
+        QVERIFY(canvas->node().elements.first().geometry != before.geometry);
+
+        QTest::keyClick(canvas, Qt::Key_Delete);
+        QCOMPARE(canvas->elementCount(), 2);
+    }
+
+    void studioInlineTextEditingWorks()
+    {
+        BoardNode node; node.id = QStringLiteral("n1"); node.kind = QStringLiteral("note");
+        NoteStudio studio(node);
+        studio.show();
+        QApplication::processEvents();
+        NoteCanvas *canvas = studio.findChild<NoteCanvas *>();
+        canvas->setNode(node);
+        canvas->setTool(NoteCanvas::DrawText);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(60, 40));
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(60, 40));
+        // 双击进入行内编辑
+        QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(70, 50));
+        QTextEdit *inlineEditor = canvas->findChild<QTextEdit *>();
+        QVERIFY(inlineEditor);
+        QVERIFY(inlineEditor->isVisible());
+        inlineEditor->setPlainText(QStringLiteral("行内中文编辑"));
+        inlineEditor->clearFocus();
+        QApplication::processEvents();
+        bool found = false;
+        for (const NoteElement &element : canvas->node().elements)
+            if (element.text == QStringLiteral("行内中文编辑")) found = true;
+        QVERIFY(found);
+    }
+
+    void nestedElementsRoundTripAndLimits()
+    {
+        BoardDocument doc;
+        const QString id = doc.addNote(QPointF(0, 0));
+        BoardNode node = *doc.node(id);
+        NoteElement rect; rect.id = QStringLiteral("e1"); rect.kind = QStringLiteral("rect");
+        rect.geometry = QRectF(10, 10, 100, 60); rect.color = QColor("#5c7d6a"); rect.penWidth = 3;
+        NoteElement text; text.id = QStringLiteral("e2"); text.kind = QStringLiteral("text");
+        text.text = QStringLiteral("嵌套文字"); text.geometry = QRectF(20, 80, 120, 30);
+        text.color = QColor("#4a5568"); text.fontSize = 18;
+        QImage image(120, 80, QImage::Format_RGB32); image.fill(QColor("#7ba05b"));
+        NoteElement picture; picture.id = QStringLiteral("e3"); picture.kind = QStringLiteral("image");
+        picture.geometry = QRectF(150, 20, 120, 80); picture.image = image;
+        node.elements = {rect, text, picture};
+        doc.updateNode(node);
+        QCOMPARE(doc.node(id)->elements.size(), 3);
+
+        BoardState restored;
+        QString error;
+        QVERIFY2(BoardDocument::parseJson(doc.toJson(), &restored, &error), qPrintable(error));
+        QCOMPARE(restored.nodes.first().elements.size(), 3);
+        QCOMPARE(restored.nodes.first().elements.at(1).text, QStringLiteral("嵌套文字"));
+        QCOMPARE(restored.nodes.first().elements.at(1).fontSize, 18);
+        QCOMPARE(restored.nodes.first().elements.at(0).penWidth, 3);
+        QCOMPARE(restored.nodes.first().elements.at(2).image.convertToFormat(QImage::Format_ARGB32),
+                 image.convertToFormat(QImage::Format_ARGB32));
+
+        // 无效图元被拒绝且不改变文档
+        const QByteArray before = doc.toJson();
+        BoardNode bad = node;
+        NoteElement invalid; invalid.id = QStringLiteral("e9");
+        invalid.kind = QStringLiteral("line"); invalid.geometry = QRectF(10, 10, 100000, 50);
+        bad.elements.append(invalid);
+        doc.updateNode(bad);
+        QCOMPARE(doc.node(id)->elements.size(), 3);
+        BoardNode duplicate = node;
+        duplicate.elements.append(rect);
+        doc.updateNode(duplicate);
+        QCOMPARE(doc.node(id)->elements.size(), 3);
+        BoardNode tooMany = node;
+        tooMany.elements.clear();
+        for (int i = 0; i < BoardDocument::elementLimit() + 1; ++i) {
+            NoteElement filler; filler.id = QStringLiteral("f%1").arg(i);
+            filler.kind = QStringLiteral("rect"); filler.geometry = QRectF(10, 10, 50, 50);
+            filler.color = QColor("#4a5568"); filler.penWidth = 2;
+            tooMany.elements.append(filler);
+        }
+        doc.updateNode(tooMany);
+        QCOMPARE(doc.node(id)->elements.size(), 3);
+    }
+
+    void exampleShowsNestedElementsOnCard()
+    {
+        BoardDocument doc;
+        doc.newBoard(true);
+        int elementCount = 0;
+        for (const BoardNode &node : doc.state().nodes)
+            elementCount += node.elements.size();
+        QCOMPARE(elementCount, 6);
+        const BoardNode *creative = nullptr;
+        for (const BoardNode &node : doc.state().nodes)
+            if (!node.elements.isEmpty()) { creative = &node; break; }
+        QVERIFY(creative);
+        int images = 0;
+        for (const NoteElement &element : creative->elements)
+            if (element.kind == QStringLiteral("image")) ++images;
+        QCOMPARE(images, 2);
+    }
+
+    void studioSavesIntoDocumentUndoably()
+    {
+        BoardDocument doc;
+        const QString id = doc.addNote(QPointF(0, 0));
+        const BoardNode original = *doc.node(id);
+        BoardNode edited = original;
+        NoteElement remark; remark.id = QStringLiteral("e1"); remark.kind = QStringLiteral("text");
+        remark.text = QStringLiteral("嵌套的内容"); remark.geometry = QRectF(20, 20, 120, 30);
+        remark.color = QColor("#4a5568"); remark.fontSize = 15;
+        edited.elements = {remark};
+        edited.title = QStringLiteral("新的标题");
+        doc.updateNode(edited);
+        QCOMPARE(doc.node(id)->elements.size(), 1);
+        QCOMPARE(doc.node(id)->title, QStringLiteral("新的标题"));
+        doc.undoStack()->undo();
+        QCOMPARE(doc.node(id)->title, original.title);
+        QVERIFY(doc.node(id)->elements.isEmpty());
+        doc.undoStack()->redo();
+        QCOMPARE(doc.node(id)->elements.size(), 1);
     }
 
     void themeSwitchingRebuildsUiAndIcons()

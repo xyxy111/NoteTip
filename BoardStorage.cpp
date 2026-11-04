@@ -101,6 +101,35 @@ QByteArray BoardDocument::toJson() const
             if (totalImageBytes * 4 / 3 > MaxFileBytes) return QByteArray();
             object.insert(QStringLiteral("image"), QString::fromLatin1(bytes.toBase64()));
         }
+        if (!node.elements.isEmpty()) {
+            QJsonArray elements;
+            for (const NoteElement &element : node.elements) {
+                QJsonObject e;
+                e.insert(QStringLiteral("id"), element.id);
+                e.insert(QStringLiteral("kind"), element.kind);
+                if (element.kind == QStringLiteral("text")) {
+                    e.insert(QStringLiteral("text"), element.text);
+                    e.insert(QStringLiteral("fontSize"), element.fontSize);
+                }
+                e.insert(QStringLiteral("x"), element.geometry.x());
+                e.insert(QStringLiteral("y"), element.geometry.y());
+                e.insert(QStringLiteral("w"), element.geometry.width());
+                e.insert(QStringLiteral("h"), element.geometry.height());
+                e.insert(QStringLiteral("color"), element.color.name(QColor::HexRgb));
+                e.insert(QStringLiteral("pen"), element.penWidth);
+                if (element.kind == QStringLiteral("image")) {
+                    QByteArray bytes;
+                    QBuffer buffer(&bytes);
+                    buffer.open(QIODevice::WriteOnly);
+                    if (!element.image.save(&buffer, "PNG")) return QByteArray();
+                    totalImageBytes += bytes.size();
+                    if (totalImageBytes * 4 / 3 > MaxFileBytes) return QByteArray();
+                    e.insert(QStringLiteral("image"), QString::fromLatin1(bytes.toBase64()));
+                }
+                elements.append(e);
+            }
+            object.insert(QStringLiteral("elements"), elements);
+        }
         nodes.append(object);
     }
     QJsonArray connections;
@@ -192,6 +221,68 @@ bool BoardDocument::parseJson(const QByteArray &json, BoardState *state, QString
             if (node.image.isNull()) return fail(error, QStringLiteral("图片数据损坏：%1").arg(reader.errorString()));
             totalPixels += qint64(node.image.width()) * node.image.height();
             if (totalPixels > 48000000) return fail(error, QStringLiteral("白板中的图片总像素过多，请拆分白板。"));
+        }
+        if (object.contains(QStringLiteral("elements"))) {
+            if (!object.value(QStringLiteral("elements")).isArray())
+                return fail(error, QStringLiteral("卡片内图元格式不正确。"));
+            const QJsonArray elementArray = object.value(QStringLiteral("elements")).toArray();
+            if (elementArray.size() > BoardDocument::elementLimit())
+                return fail(error, QStringLiteral("一张便签最多包含 %1 个图元。").arg(BoardDocument::elementLimit()));
+            QSet<QString> elementIds;
+            for (const QJsonValue &elementValue : elementArray) {
+                if (!elementValue.isObject()) return fail(error, QStringLiteral("卡片内图元格式不正确。"));
+                const QJsonObject e = elementValue.toObject();
+                if (!boundedString(e, QStringLiteral("id"), 100) || !boundedString(e, QStringLiteral("kind"), 10) ||
+                        (e.contains(QStringLiteral("text")) && !boundedString(e, QStringLiteral("text"), 2000)))
+                    return fail(error, QStringLiteral("卡片内图元字段缺失或文字过长。"));
+                NoteElement element;
+                element.id = e.value(QStringLiteral("id")).toString();
+                element.kind = e.value(QStringLiteral("kind")).toString();
+                element.text = e.value(QStringLiteral("text")).toString();
+                element.color = QColor(e.value(QStringLiteral("color")).toString());
+                if (element.id.trimmed().isEmpty() || elementIds.contains(element.id) || !element.color.isValid())
+                    return fail(error, QStringLiteral("卡片内图元标识或颜色无效。"));
+                const QStringList elementNumbers = {QStringLiteral("x"), QStringLiteral("y"),
+                                                    QStringLiteral("w"), QStringLiteral("h")};
+                for (const QString &key : elementNumbers)
+                    if (!e.value(key).isDouble()) return fail(error, QStringLiteral("卡片内图元位置或尺寸不是数值。"));
+                element.geometry = QRectF(e.value(QStringLiteral("x")).toDouble(), e.value(QStringLiteral("y")).toDouble(),
+                                          e.value(QStringLiteral("w")).toDouble(), e.value(QStringLiteral("h")).toDouble());
+                element.penWidth = e.contains(QStringLiteral("pen")) ? e.value(QStringLiteral("pen")).toDouble() : 2.0;
+                element.fontSize = e.contains(QStringLiteral("fontSize")) ? e.value(QStringLiteral("fontSize")).toInt() : 16;
+                const bool shape = element.kind == QStringLiteral("rect") || element.kind == QStringLiteral("ellipse");
+                if (element.kind != QStringLiteral("text") && element.kind != QStringLiteral("line") && !shape
+                        && element.kind != QStringLiteral("image"))
+                    return fail(error, QStringLiteral("卡片内图元类型不受支持。"));
+                if (!BoardDocument::validElement(element, node.size))
+                    return fail(error, QStringLiteral("卡片内图元位置、尺寸或样式超出有效范围。"));
+                if (element.kind == QStringLiteral("image")) {
+                    if (!e.value(QStringLiteral("image")).isString()) return fail(error, QStringLiteral("图元缺少图片数据。"));
+                    const QByteArray encoded = e.value(QStringLiteral("image")).toString().toLatin1();
+                    if (encoded.isEmpty() || encoded.size() > 16 * 1024 * 1024)
+                        return fail(error, QStringLiteral("图元图片数据为空或过大。"));
+                    const QByteArray bytes = QByteArray::fromBase64(encoded);
+                    if (bytes.toBase64() != encoded) return fail(error, QStringLiteral("图元图片编码无效。"));
+                    QBuffer buffer;
+                    buffer.setData(bytes);
+                    buffer.open(QIODevice::ReadOnly);
+                    QImageReader reader(&buffer);
+                    const QByteArray format = reader.format().toLower();
+                    const QSize imageSize = reader.size();
+                    if ((format != "png" && format != "jpeg" && format != "jpg") || !imageSize.isValid() ||
+                            imageSize.width() > 8192 || imageSize.height() > 8192
+                            || qint64(imageSize.width()) * imageSize.height() > 32000000)
+                        return fail(error, QStringLiteral("图元图片格式或分辨率不受支持。"));
+                    if (imageSize.width() > 1600 || imageSize.height() > 1600)
+                        reader.setScaledSize(imageSize.scaled(1600, 1600, Qt::KeepAspectRatio));
+                    element.image = reader.read();
+                    if (element.image.isNull()) return fail(error, QStringLiteral("图元图片数据损坏：%1").arg(reader.errorString()));
+                    totalPixels += qint64(element.image.width()) * element.image.height();
+                    if (totalPixels > 48000000) return fail(error, QStringLiteral("白板中的图片总像素过多，请拆分白板。"));
+                }
+                elementIds.insert(element.id);
+                node.elements.append(element);
+            }
         }
         ids.insert(node.id);
         loaded.nodes.append(node);
