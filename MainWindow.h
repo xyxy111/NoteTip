@@ -102,6 +102,7 @@ private:
     bool m_updatingList = false;
     bool m_autoSaveFailed = false;
     bool m_hasRecovery = false;
+    bool m_closing = false;
 };
 
 #endif

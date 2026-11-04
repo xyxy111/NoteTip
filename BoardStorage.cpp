@@ -12,7 +12,6 @@
 #include <QSet>
 #include <QtMath>
 
-// AAA
 namespace {
 const qint64 MaxFileBytes = 50 * 1024 * 1024;
 bool fail(QString *error, const QString &message)

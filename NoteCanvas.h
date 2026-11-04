@@ -35,6 +35,7 @@ signals:
     void selectionChanged(const QString &elementId);
     void elementsChanged();
     void editElementRequested(const QString &elementId);
+    void toolChanged(NoteCanvas::Tool tool);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -69,6 +70,10 @@ private:
     int m_dragElement = -1;
     int m_dragHandle = 0;
     bool m_dragging = false;
+    bool m_panningPreview = false;
+    QPointF m_previewOffset;
+    QPoint m_panPressPosition;
+    QPointF m_panOriginalOffset;
     bool m_creating = false;
     bool m_updatingInline = false;
     QColor m_nextColor = QColor("#4a5568");

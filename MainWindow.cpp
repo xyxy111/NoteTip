@@ -135,8 +135,13 @@ MainWindow::MainWindow(QWidget *parent, bool restoreSession)
 
 MainWindow::~MainWindow()
 {
+    m_closing = true;
+    m_autoSaveTimer.stop();
+    m_maxAutoSaveTimer.stop();
+    m_hintTimer.stop();
     m_canvas->disconnect(this);
     m_document->disconnect(this);
+    if (m_sessionLock && m_sessionLock->isLocked()) m_sessionLock->unlock();
     delete m_sessionLock;
 }
 BoardDocument *MainWindow::document() const { return m_document; }

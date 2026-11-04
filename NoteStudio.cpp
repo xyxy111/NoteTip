@@ -11,6 +11,7 @@
 #include <QImageReader>
 #include <QLabel>
 #include <QLineEdit>
+#include <QList>
 #include <QMenu>
 #include <QPushButton>
 #include <QSpinBox>
@@ -132,6 +133,13 @@ void NoteStudio::buildUi()
         m_elementCount->setText(QStringLiteral("%1 个图元 / 上限 %2").arg(m_canvas->elementCount()).arg(BoardDocument::elementLimit()));
     });
     connect(m_canvas, &NoteCanvas::selectionChanged, this, [this](const QString &) { updateSelectionUi(); });
+    connect(m_canvas, &NoteCanvas::toolChanged, this, [this](NoteCanvas::Tool tool) {
+        const int selected = static_cast<int>(tool);
+        const QList<QToolButton *> buttons = {m_selectTool, m_textTool, m_rectTool, m_ellipseTool, m_lineTool};
+        for (int i = 0; i < buttons.size(); ++i)
+            if (buttons.at(i)) buttons.at(i)->setChecked(i == selected);
+        m_tool = static_cast<Tool>(selected);
+    });
     m_elementCount->setText(QStringLiteral("%1 个图元 / 上限 %2").arg(m_canvas->elementCount()).arg(BoardDocument::elementLimit()));
     m_title->setFocus();
     m_title->selectAll();
@@ -247,7 +255,11 @@ void NoteStudio::importImages()
         m_canvas->addElement(QStringLiteral("image"), m_canvas->mapFromEditorPoint(position), image);
         ++added;
     }
-    if (added > 0) m_canvas->setFocus();
+    if (added > 0) {
+        // Image insertion is a single action; continue in normal selection mode.
+        m_canvas->setTool(NoteCanvas::Select);
+        m_canvas->setFocus();
+    }
 }
 
 void NoteStudio::save()

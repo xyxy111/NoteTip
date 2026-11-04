@@ -16,6 +16,15 @@ QRectF normalized(const QRectF &r)
     return QRectF(QPointF(qMin(r.left(), r.right()), qMin(r.top(), r.bottom())),
                   QSizeF(qAbs(r.width()), qAbs(r.height())));
 }
+QRectF clampElementGeometry(const QRectF &geometry, const QSizeF &bounds)
+{
+    const QRectF n = normalized(geometry);
+    const qreal w = qMin(n.width(), bounds.width());
+    const qreal h = qMin(n.height(), bounds.height());
+    qreal x = qBound(0.0, n.left(), qMax(0.0, bounds.width() - w));
+    qreal y = qBound(0.0, n.top(), qMax(0.0, bounds.height() - h));
+    return QRectF(x, y, w, h);
+}
 QFont elementFont(int pixels)
 {
     QFont font = QApplication::font();
@@ -97,15 +106,15 @@ QRectF NoteCanvas::mapToCanvas(const QRectF &noteGeometry) const
     const QSizeF canvasSize = size();
     const qreal sx = canvasSize.width() / m_node.size.width();
     const qreal sy = canvasSize.height() / m_node.size.height();
-    return QRectF(noteGeometry.left() * sx, noteGeometry.top() * sy,
+    return QRectF(noteGeometry.left() * sx + m_previewOffset.x(), noteGeometry.top() * sy + m_previewOffset.y(),
                   noteGeometry.width() * sx, noteGeometry.height() * sy);
 }
 
 QPointF NoteCanvas::mapToNote(const QPointF &canvasPoint) const
 {
     const QSizeF canvasSize = size();
-    return QPointF(canvasPoint.x() * m_node.size.width() / canvasSize.width(),
-                   canvasPoint.y() * m_node.size.height() / canvasSize.height());
+    return QPointF((canvasPoint.x() - m_previewOffset.x()) * m_node.size.width() / canvasSize.width(),
+                   (canvasPoint.y() - m_previewOffset.y()) * m_node.size.height() / canvasSize.height());
 }
 
 int NoteCanvas::elementHitTest(const QPointF &canvasPoint) const
@@ -150,6 +159,7 @@ NoteCanvas::NoteCanvas(QWidget *parent) : QWidget(parent)
 void NoteCanvas::setNode(const BoardNode &node)
 {
     m_node = node;
+    m_previewOffset = QPointF();
     m_selectedId.clear();
     if (m_inlineEditor) finishInlineEdit(m_inlineEditor, true);
     update();
@@ -157,10 +167,15 @@ void NoteCanvas::setNode(const BoardNode &node)
 
 void NoteCanvas::setTool(Tool tool)
 {
+    if (m_tool == tool) {
+        setCursor(tool == Select ? Qt::ArrowCursor : Qt::CrossCursor);
+        return;
+    }
     m_tool = tool;
     setCursor(tool == Select ? Qt::ArrowCursor : Qt::CrossCursor);
     if (tool != Select) clearSelectionForDraw();
     update();
+    emit toolChanged(tool);
 }
 
 void NoteCanvas::clearSelectionForDraw() { m_selectedId.clear(); emit selectionChanged(QString()); }
@@ -206,6 +221,7 @@ void NoteCanvas::addElement(const QString &kind, const QPointF &notePosition, co
                 ? QRectF(notePosition.x(), notePosition.y(), 90, 50)
                 : QRectF(notePosition.x(), notePosition.y(), 120, 70);
     }
+    element.geometry = clampElementGeometry(element.geometry, m_node.size);
     m_node.elements.append(element);
     m_selectedId = element.id;
     update();
@@ -356,6 +372,10 @@ void NoteCanvas::mousePressEvent(QMouseEvent *event)
             selectElement(QString());
             m_dragElement = -1;
             m_dragging = false;
+            m_panningPreview = true;
+            m_panPressPosition = event->pos();
+            m_panOriginalOffset = m_previewOffset;
+            setCursor(Qt::ClosedHandCursor);
         }
         event->accept();
     }
@@ -363,6 +383,16 @@ void NoteCanvas::mousePressEvent(QMouseEvent *event)
 
 void NoteCanvas::mouseMoveEvent(QMouseEvent *event)
 {
+    if (m_panningPreview) {
+        const QPointF delta = event->pos() - m_panPressPosition;
+        const qreal maxX = width() * 0.45;
+        const qreal maxY = height() * 0.45;
+        m_previewOffset = QPointF(qBound(-maxX, m_panOriginalOffset.x() + delta.x(), maxX),
+                                  qBound(-maxY, m_panOriginalOffset.y() + delta.y(), maxY));
+        update();
+        event->accept();
+        return;
+    }
     if (m_creating) {
         m_createGeometry.setBottomRight(event->pos());
         update();
@@ -382,7 +412,7 @@ void NoteCanvas::mouseMoveEvent(QMouseEvent *event)
             if (m_dragHandle == 4) geometry.setBottomRight(m_dragOriginalGeometry.bottomRight() + deltaNote);
             if (element.kind != QStringLiteral("line")) geometry = geometry.normalized();
         }
-        element.geometry = geometry;
+        element.geometry = clampElementGeometry(geometry, m_node.size);
         update();
         event->accept();
         return;
@@ -397,6 +427,12 @@ void NoteCanvas::mouseMoveEvent(QMouseEvent *event)
 
 void NoteCanvas::mouseReleaseEvent(QMouseEvent *event)
 {
+    if (m_panningPreview) {
+        m_panningPreview = false;
+        setCursor(Qt::ArrowCursor);
+        event->accept();
+        return;
+    }
     if (m_creating) {
         m_creating = false;
         QRectF creation = normalized(m_createGeometry);
@@ -409,8 +445,10 @@ void NoteCanvas::mouseReleaseEvent(QMouseEvent *event)
         case DrawLine: kind = QStringLiteral("line"); break;
         default: break;
         }
-        if (kind == QStringLiteral("text") || creation.width() > 6 || creation.height() > 6)
+        if (kind == QStringLiteral("text") || creation.width() > 6 || creation.height() > 6) {
             addElement(kind, notePos);
+            setTool(Select);
+        }
         update();
         event->accept();
         return;
@@ -457,7 +495,7 @@ void NoteCanvas::keyPressEvent(QKeyEvent *event)
             if (event->key() == Qt::Key_Up) geometry.translate(0, -step);
             if (event->key() == Qt::Key_Down) geometry.translate(0, step);
             if (geometry != element->geometry) {
-                element->geometry = geometry;
+                element->geometry = clampElementGeometry(geometry, m_node.size);
                 update();
                 emit elementsChanged();
                 event->accept();

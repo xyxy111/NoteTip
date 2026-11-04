@@ -335,6 +335,7 @@ bool MainWindow::saveBoard(bool saveAs)
 
 void MainWindow::autoSave()
 {
+    if (m_closing) return;
     m_autoSaveTimer.stop();
     m_maxAutoSaveTimer.stop();
     if (!m_sessionEnabled || m_recoveryPath.isEmpty() || m_restoring) return;
@@ -571,7 +572,9 @@ void MainWindow::showError(const QString &title, const QString &error)
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
+    if (m_closing) { event->accept(); return; }
     if (!confirmReplace()) { event->ignore(); return; }
+    m_closing = true;
     m_autoSaveTimer.stop();
     m_maxAutoSaveTimer.stop();
     if (m_sessionEnabled) {
